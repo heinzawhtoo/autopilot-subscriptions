@@ -1,0 +1,189 @@
+{% if flash %}
+<div class="mb-5 rounded-2xl px-4 py-3 text-xs border flex flex-wrap items-center justify-between gap-3 {{ 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200' if flash.kind == 'success' else ('bg-amber-500/10 border-amber-500/30 text-amber-200' if flash.kind == 'warning' else 'bg-rose-500/10 border-rose-500/30 text-rose-200') }}">
+  <div class="flex flex-wrap items-center gap-2 min-w-0">
+    <span>{{ flash.text }}</span>
+    {% if flash.copy_ssconf %}
+    <button type="button" data-copy="{{ flash.copy_ssconf }}" onclick="copyFromBtn(this)" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-mono text-[11px] font-medium transition">
+      Copy ssconf://
+    </button>
+    {% endif %}
+    {% if flash.copy_raw %}
+    <button type="button" data-copy="{{ flash.copy_raw }}" onclick="copyFromBtn(this)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono text-[11px] font-medium transition">
+      Copy ss://
+    </button>
+    {% endif %}
+    {% if flash.copy_link and not flash.copy_ssconf %}
+    <button type="button" data-copy="{{ flash.copy_link }}" onclick="copyFromBtn(this)" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium transition">
+      Copy Key Link
+    </button>
+    {% endif %}
+  </div>
+  <button onclick="this.parentElement.remove()" class="text-slate-400 hover:text-white shrink-0">&times;</button>
+</div>
+{% endif %}
+
+<!-- Summary Strip -->
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+    <div class="text-[11px] uppercase tracking-wider text-slate-400">Total Users</div>
+    <div class="text-xl font-bold text-white mt-1">{{ totals.all }}</div>
+  </div>
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+    <div class="text-[11px] uppercase tracking-wider text-slate-400">Telegram Users</div>
+    <div class="text-xl font-bold text-sky-400 mt-1">{{ totals.telegram }}</div>
+  </div>
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+    <div class="text-[11px] uppercase tracking-wider text-slate-400">Offline Users</div>
+    <div class="text-xl font-bold text-emerald-400 mt-1">{{ totals.offline }}</div>
+  </div>
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+    <div class="text-[11px] uppercase tracking-wider text-slate-400">Total Wallet Liability</div>
+    <div class="text-xl font-bold text-white mt-1">{{ "{:,}".format(totals.wallet_sum) }} <span class="text-xs font-normal text-slate-400">MMK</span></div>
+  </div>
+</div>
+
+<!-- Users Table -->
+<section class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <div class="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl p-1">
+      {% for src, label in [('all', 'All'), ('telegram', 'Telegram'), ('offline', 'Offline')] %}
+      <button
+        hx-get="/partials/users?source={{ src }}&q={{ q }}&page=1&per_page={{ per_page }}"
+        hx-target="#users-root"
+        hx-swap="innerHTML"
+        class="text-xs px-3 py-1 rounded-lg transition {{ 'bg-sky-600 text-white font-medium' if source == src else 'text-slate-300 hover:bg-slate-800' }}">
+        {{ label }}
+      </button>
+      {% endfor %}
+    </div>
+    <form hx-get="/partials/users" hx-target="#users-root" hx-swap="innerHTML" class="flex items-center gap-2">
+      <input type="hidden" name="source" value="{{ source }}">
+      <input type="hidden" name="page" value="1">
+      <input type="hidden" name="per_page" value="{{ per_page }}">
+      <input
+        type="search"
+        name="q"
+        value="{{ q }}"
+        placeholder="Search name, @user, TG ID, key..."
+        class="text-xs px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500 w-56">
+      <button type="submit" class="text-xs px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition">Search</button>
+    </form>
+  </div>
+
+  {% if users %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-xs text-left">
+      <thead class="text-slate-400 border-b border-slate-800">
+        <tr>
+          <th class="py-2.5 pr-3">ID / User</th>
+          <th class="py-2.5 pr-3">Actions</th>
+          <th class="py-2.5 pr-3">Source</th>
+          <th class="py-2.5 pr-3 text-right">Wallet (MMK)</th>
+          <th class="py-2.5 pr-3 text-center">Keys</th>
+          <th class="py-2.5">Nearest Expiry</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-800/70">
+        {% for u in users %}
+        <tr class="hover:bg-slate-950/40">
+          <td class="py-3 pr-3">
+            <div class="flex items-center gap-1.5">
+              <span class="font-mono text-slate-500">#{{ u.id }}</span>
+              <span class="font-medium text-white">{{ u.display_name }}</span>
+            </div>
+            <div class="text-[11px] text-slate-500">
+              {% if u.username %}@{{ u.username }}{% endif %}
+              {% if u.telegram_id %}{% if u.username %} &middot; {% endif %}TG {{ u.telegram_id }}{% endif %}
+            </div>
+          </td>
+          <td class="py-3 pr-3">
+            <div class="inline-flex flex-wrap items-center justify-start gap-1.5">
+              <button
+                type="button"
+                data-user-id="{{ u.id }}"
+                data-name="{{ u.display_name }}"
+                data-balance="{{ u.balance }}"
+                data-user-source="{{ u.source }}"
+                data-source="{{ source }}"
+                data-q="{{ q }}"
+                data-page="{{ page }}"
+                data-per-page="{{ per_page }}"
+                onclick="openIssueKeyFromBtn(this)"
+                class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 font-medium transition">
+                + Key
+              </button>
+              <a href="/keys?user_id={{ u.id }}" class="px-2.5 py-1 rounded-lg bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25 transition">
+                Keys ({{ u.total_keys }})
+              </a>
+              <button
+                type="button"
+                data-user-id="{{ u.id }}"
+                data-name="{{ u.display_name }}"
+                data-balance="{{ u.balance }}"
+                data-source="{{ source }}"
+                data-q="{{ q }}"
+                data-page="{{ page }}"
+                data-per-page="{{ per_page }}"
+                onclick="openWalletFromBtn(this)"
+                class="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 transition">
+                Wallet +/-
+              </button>
+              <button
+                type="button"
+                data-user-id="{{ u.id }}"
+                data-name="{{ u.display_name }}"
+                data-source="{{ source }}"
+                data-q="{{ q }}"
+                data-page="{{ page }}"
+                data-per-page="{{ per_page }}"
+                onclick="openRenameUserFromBtn(this)"
+                class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">
+                Rename
+              </button>
+              {% if u.source == 'offline' %}
+              <form
+                hx-post="/users/{{ u.id }}/delete"
+                hx-target="#users-root"
+                hx-swap="innerHTML"
+                hx-confirm="Delete offline user '{{ u.display_name }}' (#{{ u.id }}) and revoke all of their Outline keys?"
+                class="inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="source" value="{{ source }}">
+                <input type="hidden" name="q" value="{{ q }}">
+                <input type="hidden" name="page" value="{{ page }}">
+                <input type="hidden" name="per_page" value="{{ per_page }}">
+                <button type="submit" class="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 transition">
+                  Delete
+                </button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+          <td class="py-3 pr-3">
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-medium {{ 'bg-sky-500/15 text-sky-300' if u.source == 'telegram' else 'bg-emerald-500/15 text-emerald-300' }}">
+              {{ u.source }}
+            </span>
+          </td>
+          <td class="py-3 pr-3 text-right font-semibold {{ 'text-emerald-400' if u.balance > 0 else 'text-slate-300' }}">
+            {{ "{:,}".format(u.balance) }}
+          </td>
+          <td class="py-3 pr-3 text-center">
+            <a href="/keys?user_id={{ u.id }}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+              <span class="text-emerald-400 font-semibold">{{ u.active_keys }}</span>
+              <span class="text-slate-500">/</span>
+              <span>{{ u.total_keys }}</span>
+            </a>
+          </td>
+          <td class="py-3 text-slate-300 whitespace-nowrap">
+            {{ (u.nearest_expiry | mmt) if u.nearest_expiry else '-' }}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "partials/pagination.html" %}
+  {% else %}
+  <p class="text-xs text-slate-500 text-center py-8">No matching users found.</p>
+  {% endif %}
+</section>

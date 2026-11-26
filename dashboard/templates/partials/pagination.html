@@ -1,0 +1,77 @@
+{% if pagination %}
+<!-- Reusable HTMX Pagination & Rows-per-Page Bar -->
+<div class="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+  <div>
+    {% if pagination.total_items > 0 %}
+    Showing <strong class="text-slate-200">{{ pagination.start_idx }}&ndash;{{ pagination.end_idx }}</strong>
+    of <strong class="text-slate-200">{{ pagination.total_items }}</strong>
+    {% else %}
+    Showing <strong class="text-slate-200">0</strong> results
+    {% endif %}
+  </div>
+
+  <div class="flex flex-wrap items-center gap-3">
+    <form
+      hx-get="{{ pagination.base_url }}"
+      hx-target="{{ pagination.hx_target }}"
+      hx-swap="innerHTML"
+      class="inline-flex items-center gap-1.5">
+      {% for k, v in pagination.extra_params.items() %}
+      <input type="hidden" name="{{ k }}" value="{{ v }}">
+      {% endfor %}
+      <input type="hidden" name="page" value="1">
+      <label class="text-slate-400">Rows:</label>
+      <select
+        name="per_page"
+        onchange="this.form.requestSubmit()"
+        class="text-xs px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-sky-500">
+        {% for opt in pagination.allowed_per_page %}
+        <option value="{{ opt }}" {{ 'selected' if pagination.per_page == opt else '' }}>{{ opt }}</option>
+        {% endfor %}
+      </select>
+    </form>
+
+    <div class="inline-flex items-center gap-1.5">
+      {% if pagination.has_prev %}
+      <button
+        type="button"
+        hx-get="{{ pagination.prev_url }}"
+        hx-target="{{ pagination.hx_target }}"
+        hx-swap="innerHTML"
+        class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+        &larr; Prev
+      </button>
+      {% else %}
+      <button
+        type="button"
+        disabled
+        class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-600 cursor-not-allowed">
+        &larr; Prev
+      </button>
+      {% endif %}
+
+      <span class="px-2 text-slate-300 font-medium">
+        Page {{ pagination.page }} / {{ pagination.total_pages }}
+      </span>
+
+      {% if pagination.has_next %}
+      <button
+        type="button"
+        hx-get="{{ pagination.next_url }}"
+        hx-target="{{ pagination.hx_target }}"
+        hx-swap="innerHTML"
+        class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+        Next &rarr;
+      </button>
+      {% else %}
+      <button
+        type="button"
+        disabled
+        class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-600 cursor-not-allowed">
+        Next &rarr;
+      </button>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}

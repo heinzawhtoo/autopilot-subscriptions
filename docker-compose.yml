@@ -1,0 +1,72 @@
+services:
+  bot:
+    image: ghcr.io/your-org/subscription-provisioning-engine:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sub-engine-bot
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      # Override host paths from .env to match container mount points
+      DB_PATH: /app/data/vpn_bot.db
+      CF_PAGES_DIR: /app/cf_pages_dist
+      WRANGLER_BIN: wrangler
+    volumes:
+      - ./data:/app/data
+      - ./backups:/app/backups
+      - ./cf_pages_dist:/app/cf_pages_dist
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  dashboard:
+    image: ghcr.io/your-org/subscription-provisioning-engine:latest
+    container_name: sub-engine-dashboard
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      DB_PATH: /app/data/vpn_bot.db
+      CF_PAGES_DIR: /app/cf_pages_dist
+      WRANGLER_BIN: wrangler
+    command: ["uvicorn", "dashboard.app:app", "--host", "0.0.0.0", "--port", "8080"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./data:/app/data
+      - ./cf_pages_dist:/app/cf_pages_dist
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  litestream:
+    image: litestream/litestream:0.5
+    container_name: sub-engine-litestream
+    restart: unless-stopped
+    user: "1000:1000"
+    env_file:
+      - .env
+    command: ["replicate", "-config", "/etc/litestream.yml"]
+    volumes:
+      - ./data:/app/data
+      - ./backups:/app/backups
+      - ./litestream.yml:/etc/litestream.yml:ro
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

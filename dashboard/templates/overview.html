@@ -1,0 +1,350 @@
+{% extends "base.html" %}
+
+{% block title %}Overview — Outline VPN Command Center{% endblock %}
+{% block subtitle %}Executive Summary &middot; Auto-refreshes every 30s{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block header_actions %}
+<button onclick="openTrendModal('cashflow')" class="text-xs px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 hover:bg-slate-800 transition">
+  Cashflow Trend
+</button>
+<button onclick="openTrendModal('traffic')" class="text-xs px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 hover:bg-slate-800 transition">
+  Traffic Trend
+</button>
+<button onclick="openTrendModal('server')" class="text-xs px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 hover:bg-slate-800 transition">
+  Server Trend
+</button>
+<button hx-get="/partials/summary" hx-target="#summary-root" hx-swap="innerHTML" class="text-xs px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-medium transition">
+  Refresh
+</button>
+{% endblock %}
+
+{% block content %}
+<main id="summary-root" hx-get="/partials/summary" hx-trigger="every 30s" hx-swap="innerHTML">
+  {% include "partials/summary.html" %}
+</main>
+{% endblock %}
+
+{% block modals %}
+<!-- History Trend Modal -->
+<div id="trend-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-3xl w-full p-6 shadow-2xl">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+      <div>
+        <h3 id="trend-title" class="text-base font-semibold text-white">History Trend</h3>
+        <p id="trend-subtitle" class="text-xs text-slate-400">Timestamps shown in Myanmar Time (MMT, UTC+6:30)</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <div id="agg-controls" class="hidden items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+          <button data-agg="min" onclick="setAgg('min')" class="agg-btn text-xs px-2 py-0.5 rounded-md text-slate-300 hover:text-white transition">Min</button>
+          <button data-agg="mean" onclick="setAgg('mean')" class="agg-btn text-xs px-2 py-0.5 rounded-md text-slate-300 hover:text-white transition">Mean</button>
+          <button data-agg="max" onclick="setAgg('max')" class="agg-btn text-xs px-2 py-0.5 rounded-md text-slate-300 hover:text-white transition">Max (Peak)</button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button data-range="1" onclick="loadTrend(1)" class="range-btn text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700">1d</button>
+          <button data-range="7" onclick="loadTrend(7)" class="range-btn text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700">7d</button>
+          <button data-range="14" onclick="loadTrend(14)" class="range-btn text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700">14d</button>
+          <button data-range="30" onclick="loadTrend(30)" class="range-btn text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700">30d</button>
+          <button onclick="closeTrendModal()" class="text-xs px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/30">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Server Capacity Summary Strip (shown only in server mode) -->
+    <div id="server-stats-panel" class="hidden mb-4 space-y-2.5">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2">
+          <div class="flex items-center justify-between text-[11px] mb-1">
+            <span class="text-sky-400 font-semibold">CPU %</span>
+            <span id="stat-cpu-badge" class="px-1.5 py-0.5 rounded text-[10px] font-semibold"></span>
+          </div>
+          <div id="stat-cpu-vals" class="text-xs text-slate-300 flex items-center justify-between"></div>
+        </div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2">
+          <div class="flex items-center justify-between text-[11px] mb-1">
+            <span class="text-emerald-400 font-semibold">RAM %</span>
+            <span id="stat-ram-badge" class="px-1.5 py-0.5 rounded text-[10px] font-semibold"></span>
+          </div>
+          <div id="stat-ram-vals" class="text-xs text-slate-300 flex items-center justify-between"></div>
+        </div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2">
+          <div class="flex items-center justify-between text-[11px] mb-1">
+            <span class="text-violet-400 font-semibold">Disk %</span>
+            <span id="stat-disk-badge" class="px-1.5 py-0.5 rounded text-[10px] font-semibold"></span>
+          </div>
+          <div id="stat-disk-vals" class="text-xs text-slate-300 flex items-center justify-between"></div>
+        </div>
+      </div>
+      <div id="server-advisory-box" class="text-xs rounded-xl px-3 py-2 border flex items-center gap-2"></div>
+    </div>
+
+    <div class="h-72">
+      <canvas id="trend-canvas"></canvas>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let currentMode = 'cashflow';
+  let currentDays = 14;
+  let currentAgg = 'mean';
+  let trendChart = null;
+
+  function setActiveRangeButton(days) {
+    document.querySelectorAll('.range-btn').forEach((btn) => {
+      const isActive = Number(btn.dataset.range) === days;
+      btn.classList.toggle('bg-sky-600', isActive);
+      btn.classList.toggle('text-white', isActive);
+      btn.classList.toggle('bg-slate-800', !isActive);
+      btn.classList.toggle('text-slate-200', !isActive);
+    });
+  }
+
+  function setActiveAggButton(agg) {
+    document.querySelectorAll('.agg-btn').forEach((btn) => {
+      const isActive = btn.dataset.agg === agg;
+      btn.classList.toggle('bg-indigo-600', isActive);
+      btn.classList.toggle('text-white', isActive);
+      btn.classList.toggle('font-medium', isActive);
+      btn.classList.toggle('text-slate-300', !isActive);
+    });
+  }
+
+  function setAgg(agg) {
+    currentAgg = agg;
+    loadTrend(currentDays);
+  }
+
+  function openTrendModal(mode) {
+    currentMode = mode;
+    currentAgg = 'mean';
+    const modal = document.getElementById('trend-modal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    const aggEl = document.getElementById('agg-controls');
+    if (mode === 'server') {
+      aggEl.classList.remove('hidden');
+      aggEl.classList.add('inline-flex');
+    } else {
+      aggEl.classList.add('hidden');
+      aggEl.classList.remove('inline-flex');
+    }
+    const titles = {
+      cashflow: 'Daily Revenue Trend (MMK)',
+      traffic: '30-Day Rolling Traffic Trend (GB)',
+      server: 'Server Resources Trend (CPU / RAM / Disk %)'
+    };
+    document.getElementById('trend-title').textContent = titles[mode] || 'History Trend';
+    const defaultDays = mode === 'server' ? 1 : 14;
+    loadTrend(defaultDays);
+  }
+
+  function closeTrendModal() {
+    const modal = document.getElementById('trend-modal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+
+  const solidLegendLabels = {
+    color: '#e2e8f0',
+    generateLabels(chart) {
+      const items = Chart.defaults.plugins.legend.labels.generateLabels(chart);
+      return items.map((item) => {
+        const ds = chart.data.datasets[item.datasetIndex];
+        const solid = ds?.borderColor || item.strokeStyle || item.fillStyle;
+        return { ...item, fillStyle: solid, strokeStyle: solid };
+      });
+    }
+  };
+
+  const solidTooltipCallbacks = {
+    labelColor(context) {
+      const solid = context.dataset.borderColor || context.dataset.backgroundColor;
+      return { borderColor: solid, backgroundColor: solid };
+    }
+  };
+
+  function renderLevelBadge(el, level) {
+    const styles = {
+      healthy: ['bg-emerald-500/15 text-emerald-300', 'OK'],
+      warning: ['bg-amber-500/20 text-amber-300', 'WARN'],
+      critical: ['bg-rose-500/20 text-rose-300', 'CRIT']
+    };
+    const [cls, text] = styles[level] || styles.healthy;
+    el.className = `px-1.5 py-0.5 rounded text-[10px] font-semibold ${cls}`;
+    el.textContent = text;
+  }
+
+  function renderServerStatsPanel(stats) {
+    const panel = document.getElementById('server-stats-panel');
+    if (!stats) {
+      panel.classList.add('hidden');
+      return;
+    }
+    panel.classList.remove('hidden');
+
+    renderLevelBadge(document.getElementById('stat-cpu-badge'), stats.cpu_level);
+    renderLevelBadge(document.getElementById('stat-ram-badge'), stats.ram_level);
+    renderLevelBadge(document.getElementById('stat-disk-badge'), stats.disk_level);
+
+    const maxColor = (lvl) => (lvl === 'critical' ? 'text-rose-400' : (lvl === 'warning' ? 'text-amber-300' : 'text-white'));
+    document.getElementById('stat-cpu-vals').innerHTML =
+      `<span>Min <strong>${stats.cpu.min}%</strong></span><span>Mean <strong>${stats.cpu.avg}%</strong></span><span>Max <strong class="${maxColor(stats.cpu_level)}">${stats.cpu.max}%</strong></span>`;
+    document.getElementById('stat-ram-vals').innerHTML =
+      `<span>Min <strong>${stats.ram.min}%</strong></span><span>Mean <strong>${stats.ram.avg}%</strong></span><span>Max <strong class="${maxColor(stats.ram_level)}">${stats.ram.max}%</strong></span>`;
+    document.getElementById('stat-disk-vals').innerHTML =
+      `<span>Min <strong>${stats.disk.min}%</strong></span><span>Mean <strong>${stats.disk.avg}%</strong></span><span>Max <strong class="${maxColor(stats.disk_level)}">${stats.disk.max}%</strong></span>`;
+
+    const adv = document.getElementById('server-advisory-box');
+    if (stats.overall === 'critical') {
+      adv.className = 'text-xs rounded-xl px-3 py-2 border bg-rose-500/10 border-rose-500/30 text-rose-200 flex items-center gap-2';
+      adv.innerHTML = `<span class="font-semibold text-rose-400 shrink-0">CRITICAL:</span><span>${stats.suggestion}</span>`;
+    } else if (stats.overall === 'warning') {
+      adv.className = 'text-xs rounded-xl px-3 py-2 border bg-amber-500/10 border-amber-500/30 text-amber-200 flex items-center gap-2';
+      adv.innerHTML = `<span class="font-semibold text-amber-400 shrink-0">WARNING:</span><span>${stats.suggestion}</span>`;
+    } else {
+      adv.className = 'text-xs rounded-xl px-3 py-2 border bg-slate-950/60 border-slate-800 text-slate-300 flex items-center gap-2';
+      adv.innerHTML = `<span class="font-semibold text-emerald-400 shrink-0">HEALTHY:</span><span>${stats.suggestion}</span>`;
+    }
+  }
+
+  async function loadTrend(days) {
+    currentDays = days;
+    setActiveRangeButton(days);
+    setActiveAggButton(currentAgg);
+    const res = await fetch(`/api/trends?days=${days}&agg=${currentAgg}`);
+    const data = await res.json();
+    const subtitleEl = document.getElementById('trend-subtitle');
+    const statsPanel = document.getElementById('server-stats-panel');
+    const ctx = document.getElementById('trend-canvas').getContext('2d');
+    if (trendChart) trendChart.destroy();
+
+    if (currentMode === 'cashflow') {
+      statsPanel.classList.add('hidden');
+      subtitleEl.textContent = `Daily totals · ${data.timezone}`;
+      trendChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: data.cashflow.labels,
+          datasets: [{
+            label: 'Revenue (MMK)',
+            data: data.cashflow.revenue_mmk,
+            backgroundColor: 'rgb(56, 189, 248)',
+            borderColor: 'rgb(56, 189, 248)',
+            borderWidth: 1,
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { ticks: { color: '#94a3b8' }, grid: { color: '#1e293b' } },
+            y: { ticks: { color: '#94a3b8' }, grid: { color: '#1e293b' }, beginAtZero: true }
+          },
+          plugins: {
+            legend: { labels: solidLegendLabels },
+            tooltip: { callbacks: solidTooltipCallbacks }
+          }
+        }
+      });
+    } else if (currentMode === 'traffic') {
+      statsPanel.classList.add('hidden');
+      const resLabel = data.traffic.resolution === '15m' ? '15-minute snapshots (last 24h)' : 'Hourly average';
+      subtitleEl.textContent = `${resLabel} · ${data.timezone}`;
+      const ptRadius = data.traffic.labels.length > 60 ? 0 : 2;
+      trendChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: data.traffic.labels,
+          datasets: [{
+            label: '30-Day Traffic (GB)',
+            data: data.traffic.traffic_gb,
+            borderColor: 'rgb(129, 140, 248)',
+            backgroundColor: 'rgba(129, 140, 248, 0.2)',
+            pointBackgroundColor: 'rgb(129, 140, 248)',
+            fill: true,
+            borderWidth: 2,
+            pointRadius: ptRadius,
+            pointHoverRadius: 4,
+            tension: 0.25
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { ticks: { color: '#94a3b8', maxTicksLimit: 10 }, grid: { color: '#1e293b' } },
+            y: { ticks: { color: '#94a3b8' }, grid: { color: '#1e293b' }, beginAtZero: true }
+          },
+          plugins: {
+            legend: { labels: solidLegendLabels },
+            tooltip: { callbacks: solidTooltipCallbacks }
+          }
+        }
+      });
+    } else {
+      renderServerStatsPanel(data.server.stats);
+      const agg = data.server.agg || 'mean';
+      const res = data.server.resolution;
+      const hasDashedPeak = res === '1h' && agg === 'mean' && data.server.cpu_peak_pct && data.server.cpu_peak_pct.length > 0;
+      const suffixMap = { min: ' (Min)', mean: hasDashedPeak ? ' (Avg)' : '', max: ' (Peak)' };
+      const suffix = suffixMap[agg] || '';
+      let resLabel = '1-minute raw samples (last 24h)';
+      if (res === '15m' && agg === 'max') resLabel = '15-minute Peak (Max of 1m samples · last 24h)';
+      else if (res === '15m' && agg === 'min') resLabel = '15-minute Min (Min of 1m samples · last 24h)';
+      else if (res === '1h' && agg === 'max') resLabel = 'Hourly Peak (Max of 1m samples)';
+      else if (res === '1h' && agg === 'min') resLabel = 'Hourly Min (Min of 1m samples)';
+      else if (hasDashedPeak) resLabel = 'Hourly Mean + dashed Peak CPU';
+      subtitleEl.textContent = `${resLabel} · ${data.timezone}`;
+      const ptRadius = data.server.labels.length > 60 ? 0 : 2;
+      const datasets = [
+        { label: `CPU %${suffix}`, data: data.server.cpu_pct, borderColor: 'rgb(56, 189, 248)', backgroundColor: 'rgb(56, 189, 248)', pointBackgroundColor: 'rgb(56, 189, 248)', borderWidth: 1.75, pointRadius: ptRadius, pointHoverRadius: 4, tension: 0.2 }
+      ];
+      if (hasDashedPeak) {
+        datasets.push({
+          label: 'CPU % (Peak)',
+          data: data.server.cpu_peak_pct,
+          borderColor: 'rgb(125, 211, 252)',
+          backgroundColor: 'rgb(125, 211, 252)',
+          pointBackgroundColor: 'rgb(125, 211, 252)',
+          borderDash: [5, 4],
+          borderWidth: 1.5,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          tension: 0.2
+        });
+      }
+      datasets.push(
+        { label: `RAM %${suffix}`, data: data.server.ram_pct, borderColor: 'rgb(52, 211, 153)', backgroundColor: 'rgb(52, 211, 153)', pointBackgroundColor: 'rgb(52, 211, 153)', borderWidth: 1.75, pointRadius: ptRadius, pointHoverRadius: 4, tension: 0.2 },
+        { label: `Disk %${suffix}`, data: data.server.disk_pct, borderColor: 'rgb(167, 139, 250)', backgroundColor: 'rgb(167, 139, 250)', pointBackgroundColor: 'rgb(167, 139, 250)', borderWidth: 1.75, pointRadius: ptRadius, pointHoverRadius: 4, tension: 0.2 }
+      );
+      trendChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: data.server.labels,
+          datasets
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          scales: {
+            x: { ticks: { color: '#94a3b8', maxTicksLimit: 10 }, grid: { color: '#1e293b' } },
+            y: { ticks: { color: '#94a3b8' }, grid: { color: '#1e293b' }, min: 0, max: 100 }
+          },
+          plugins: {
+            legend: { labels: solidLegendLabels },
+            tooltip: { callbacks: solidTooltipCallbacks }
+          }
+        }
+      });
+    }
+  }
+</script>
+{% endblock %}

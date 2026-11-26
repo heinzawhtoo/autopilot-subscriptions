@@ -1,0 +1,13 @@
+# Litestream v0.5 configuration for continuous SQLite WAL replication to Cloudflare R2
+dbs:
+  - path: /app/data/vpn_bot.db
+    replica:
+      type: s3
+      bucket: ${LITESTREAM_R2_BUCKET}
+      path: vpn_bot.db
+      endpoint: ${LITESTREAM_R2_ENDPOINT}
+      region: auto
+      access-key-id: ${LITESTREAM_ACCESS_KEY_ID}
+      secret-access-key: ${LITESTREAM_SECRET_ACCESS_KEY}
+      sync-interval: 10s
+

@@ -1,0 +1,38 @@
+# Git and documentation
+.git
+.gitignore
+.github
+README.md
+Readme.md
+AGENTS.md
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Python caches and local virtualenvs
+venv
+.venv
+__pycache__
+*.py[cod]
+*$py.class
+
+# Runtime data, backups, and deploy artifacts
+data
+database/*.db
+database/*.db-wal
+database/*.db-shm
+backups
+cf_pages_dist
+.wrangler
+*.csv
+*.log
+
+# Host scripts and Docker files
+deploy.sh
+pull.sh
+Dockerfile
+docker-compose.yml
+.DS_Store
+

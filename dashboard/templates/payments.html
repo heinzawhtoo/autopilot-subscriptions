@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block title %}Payments & Top-ups — Outline VPN Command Center{% endblock %}
+{% block subtitle %}KPay / WavePay Receipt Approval Queue, Transactions Ledger &amp; Audit Trail{% endblock %}
+
+{% block header_actions %}
+<button hx-get="/partials/payments?topup_status={{ topup_status }}&tx_type={{ tx_type }}&q={{ q }}" hx-target="#payments-root" hx-swap="innerHTML" class="text-xs px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-medium transition">
+  Refresh Queue
+</button>
+{% endblock %}
+
+{% block content %}
+<main id="payments-root">
+  {% include "partials/payments_content.html" %}
+</main>
+{% endblock %}
+
+{% block modals %}
+<!-- Receipt Image Lightbox Modal -->
+<div id="receipt-modal" onclick="closeReceiptModal()" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+  <div onclick="event.stopPropagation()" class="bg-slate-900 border border-slate-800 rounded-2xl max-w-2xl w-full p-4 shadow-2xl">
+    <div class="flex items-center justify-between mb-3">
+      <h3 id="receipt-modal-title" class="text-sm font-semibold text-white">Payment Receipt</h3>
+      <button onclick="closeReceiptModal()" class="text-xs px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/30">Close</button>
+    </div>
+    <div class="bg-slate-950 rounded-xl overflow-hidden flex items-center justify-center max-h-[75vh]">
+      <img id="receipt-modal-img" src="" alt="Payment receipt" class="max-h-[75vh] w-auto object-contain">
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function openReceiptModal(url, title) {
+    document.getElementById('receipt-modal-title').textContent = title || 'Payment Receipt';
+    document.getElementById('receipt-modal-img').src = url;
+    const modal = document.getElementById('receipt-modal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+
+  function closeReceiptModal() {
+    const modal = document.getElementById('receipt-modal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    document.getElementById('receipt-modal-img').src = '';
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeReceiptModal();
+  });
+</script>
+{% endblock %}

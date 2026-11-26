@@ -1,0 +1,294 @@
+{% extends "base.html" %}
+
+{% block title %}Keys — Outline VPN Command Center{% endblock %}
+{% block subtitle %}Live Usage, Issue New / VIP Keys, Renew, Suspend / Resume, Revoke &amp; Cloudflare Sync{% endblock %}
+
+{% block header_actions %}
+<button onclick="toggleCreateKeyPanel()" class="text-xs px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition">
+  + Issue Key
+</button>
+<form hx-post="/keys/sync-cf" hx-target="#keys-root" hx-swap="innerHTML" class="inline">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="status_filter" value="{{ status_filter }}">
+  <input type="hidden" name="q" value="{{ q }}">
+  <input type="hidden" name="user_id" value="{{ user_id or '' }}">
+  <input type="hidden" name="sort_by" value="{{ sort_by }}">
+  <input type="hidden" name="page" value="{{ page }}">
+  <input type="hidden" name="per_page" value="{{ per_page }}">
+  <button type="submit" class="text-xs px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 hover:bg-slate-800 transition">
+    CF Sync
+  </button>
+</form>
+<button hx-get="/partials/keys?status_filter={{ status_filter }}&q={{ q }}&sort_by={{ sort_by }}&page={{ page }}&per_page={{ per_page }}{% if user_id %}&user_id={{ user_id }}{% endif %}" hx-target="#keys-root" hx-swap="innerHTML" class="text-xs px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-medium transition">
+  Refresh
+</button>
+{% endblock %}
+
+{% block content %}
+<!-- Collapsible Issue New Key / VIP Key Panel -->
+<section id="create-key-panel" class="hidden bg-slate-900 border border-emerald-500/30 rounded-2xl p-5 mb-6">
+  <div class="flex items-center justify-between mb-3">
+    <div>
+      <h2 class="text-sm font-semibold text-white">Issue New VPN Key</h2>
+      <p class="text-xs text-slate-400">Create a paid key (Offline / Wallet) or a 0 MMK VIP key and auto-sync Cloudflare Pages.</p>
+    </div>
+    <button onclick="toggleCreateKeyPanel()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">Close</button>
+  </div>
+  <form
+    hx-post="/keys/create"
+    hx-target="#keys-root"
+    hx-swap="innerHTML"
+    hx-on::after-request="if(event.detail.successful){ toggleCreateKeyPanel(); }"
+    class="grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="status_filter" value="{{ status_filter }}">
+    <input type="hidden" name="q" value="{{ q }}">
+    <input type="hidden" name="user_id" value="{{ user_id or '' }}">
+    <input type="hidden" name="sort_by" value="{{ sort_by }}">
+    <input type="hidden" name="page" value="1">
+    <input type="hidden" name="per_page" value="{{ per_page }}">
+
+    <div class="md:col-span-2">
+      <label class="block text-[11px] text-slate-400 mb-1">Owner *</label>
+      <select name="target_user_id" required class="w-full text-xs px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-sky-500">
+        {% for u in users %}
+        <option value="{{ u.id }}" {{ 'selected' if user_id == u.id else '' }}>
+          #{{ u.id }} {{ u.display_name }} ({{ u.source }} &middot; {{ "{:,}".format(u.balance) }} MMK)
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="block text-[11px] text-slate-400 mb-1">Key Label</label>
+      <input type="text" name="key_label" placeholder="e.g. Phone_2" class="w-full text-xs px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500">
+    </div>
+    <div>
+      <label class="block text-[11px] text-slate-400 mb-1">Provision Mode</label>
+      <select id="key-create-mode" name="key_mode" onchange="updateKeyCreateFields()" class="w-full text-xs px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-sky-500">
+        <option value="offline_plan">Paid Plan (Offline)</option>
+        <option value="wallet_plan">Paid Plan (Deduct Wallet)</option>
+        <option value="vip">VIP Free (0 MMK)</option>
+      </select>
+    </div>
+    <div id="key-plan-wrap">
+      <label class="block text-[11px] text-slate-400 mb-1">Plan</label>
+      <select name="plan_id" class="w-full text-xs px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-sky-500">
+        {% for p in plans %}
+        <option value="{{ p.id }}">{{ p.name }} ({{ "{:,}".format(p.price_mmk) }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div id="key-vip-wrap" class="hidden grid grid-cols-2 gap-1.5">
+      <div>
+        <label class="block text-[11px] text-slate-400 mb-1">GB</label>
+        <input type="number" name="vip_gb" value="200" min="1" step="1" class="w-full text-xs px-2 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white">
+      </div>
+      <div>
+        <label class="block text-[11px] text-slate-400 mb-1">Days</label>
+        <input type="number" name="vip_days" value="30" min="1" step="1" class="w-full text-xs px-2 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white">
+      </div>
+    </div>
+    <div>
+      <button type="submit" class="w-full text-xs px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition">
+        Issue Key
+      </button>
+    </div>
+  </form>
+</section>
+
+<main id="keys-root">
+  {% include "partials/keys_content.html" %}
+</main>
+{% endblock %}
+
+{% block modals %}
+<!-- Renew Key Modal -->
+<div id="renew-key-modal" onclick="closeRenewKeyModal()" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+  <div onclick="event.stopPropagation()" class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-5 shadow-2xl">
+    <div class="flex items-center justify-between mb-3">
+      <div>
+        <h3 id="renew-modal-title" class="text-sm font-semibold text-white">Renew Key</h3>
+        <p class="text-xs text-slate-400 mt-0.5">Adds full plan GB on top of current rolling usage and extends expiry.</p>
+      </div>
+      <button onclick="closeRenewKeyModal()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">Close</button>
+    </div>
+    <form id="renew-key-form" method="post" class="space-y-3" hx-target="#keys-root" hx-swap="innerHTML" hx-on::after-request="if(event.detail.successful) closeRenewKeyModal();">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" id="renew-form-status" name="status_filter" value="{{ status_filter }}">
+      <input type="hidden" id="renew-form-q" name="q" value="{{ q }}">
+      <input type="hidden" id="renew-form-uid" name="user_id" value="{{ user_id or '' }}">
+      <input type="hidden" id="renew-form-sort" name="sort_by" value="{{ sort_by }}">
+      <input type="hidden" id="renew-form-page" name="page" value="{{ page }}">
+      <input type="hidden" id="renew-form-per-page" name="per_page" value="{{ per_page }}">
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Payment Mode</label>
+        <select id="renew-payment-mode" name="payment_mode" onchange="updateRenewModeFields()" class="w-full text-xs px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-sky-500">
+          <option value="offline">Offline Payment (Record offline_sale)</option>
+          <option value="wallet">Deduct User Wallet</option>
+          <option value="vip">VIP / Free (0 MMK — Custom GB &amp; Days)</option>
+        </select>
+      </div>
+      <div id="renew-plan-wrap">
+        <label class="block text-xs text-slate-400 mb-1">Plan</label>
+        <select name="plan_id" class="w-full text-xs px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-sky-500">
+          {% for p in plans %}
+          <option value="{{ p.id }}">{{ p.name }} — {{ p.data_gb|int }} GB / {{ p.duration_days }}d ({{ "{:,}".format(p.price_mmk) }} MMK)</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div id="renew-vip-wrap" class="hidden grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">VIP Data (GB)</label>
+          <input type="number" name="vip_gb" value="200" min="1" step="1" class="w-full text-xs px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Duration (Days)</label>
+          <input type="number" name="vip_days" value="30" min="1" step="1" class="w-full text-xs px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white">
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeRenewKeyModal()" class="text-xs px-3 py-2 rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
+        <button type="submit" class="text-xs px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium">Confirm Renew</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Rename Key Label Modal -->
+<div id="rename-key-modal" onclick="closeRenameKeyModal()" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+  <div onclick="event.stopPropagation()" class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-5 shadow-2xl">
+    <div class="flex items-center justify-between mb-3">
+      <h3 class="text-sm font-semibold text-white">Rename Key Label</h3>
+      <button onclick="closeRenameKeyModal()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">Close</button>
+    </div>
+    <form id="rename-key-form" method="post" class="space-y-3" hx-target="#keys-root" hx-swap="innerHTML" hx-on::after-request="if(event.detail.successful) closeRenameKeyModal();">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" id="rkey-form-status" name="status_filter" value="{{ status_filter }}">
+      <input type="hidden" id="rkey-form-q" name="q" value="{{ q }}">
+      <input type="hidden" id="rkey-form-uid" name="user_id" value="{{ user_id or '' }}">
+      <input type="hidden" id="rkey-form-sort" name="sort_by" value="{{ sort_by }}">
+      <input type="hidden" id="rkey-form-page" name="page" value="{{ page }}">
+      <input type="hidden" id="rkey-form-per-page" name="per_page" value="{{ per_page }}">
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">New Key Label (updates Admin view, Bot &amp; Outline Manager)</label>
+        <input type="text" id="rename-key-input" name="key_label" required maxlength="40" class="w-full text-xs px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500">
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeRenameKeyModal()" class="text-xs px-3 py-2 rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
+        <button type="submit" class="text-xs px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-medium">Save Label</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function toggleCreateKeyPanel() {
+    document.getElementById('create-key-panel').classList.toggle('hidden');
+  }
+
+  function openCreateKeyForUser() {
+    const panel = document.getElementById('create-key-panel');
+    panel.classList.remove('hidden');
+    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function updateKeyCreateFields() {
+    const mode = document.getElementById('key-create-mode').value;
+    document.getElementById('key-plan-wrap').classList.toggle('hidden', mode === 'vip');
+    document.getElementById('key-vip-wrap').classList.toggle('hidden', mode !== 'vip');
+  }
+
+  function updateRenewModeFields() {
+    const mode = document.getElementById('renew-payment-mode').value;
+    document.getElementById('renew-plan-wrap').classList.toggle('hidden', mode === 'vip');
+    document.getElementById('renew-vip-wrap').classList.toggle('hidden', mode !== 'vip');
+  }
+
+  function openRenewKeyFromBtn(btn) {
+    const subId = btn.dataset.subId;
+    const label = btn.dataset.label || '';
+    const form = document.getElementById('renew-key-form');
+    form.setAttribute('hx-post', `/keys/${subId}/renew`);
+    htmx.process(form);
+    document.getElementById('renew-modal-title').textContent = `Renew Key — ${label} (#${subId})`;
+    document.getElementById('renew-payment-mode').value = 'offline';
+    updateRenewModeFields();
+    document.getElementById('renew-form-status').value = btn.dataset.status || 'all';
+    document.getElementById('renew-form-q').value = btn.dataset.q || '';
+    document.getElementById('renew-form-uid').value = btn.dataset.uid || '';
+    document.getElementById('renew-form-sort').value = btn.dataset.sort || 'expiry_asc';
+    document.getElementById('renew-form-page').value = btn.dataset.page || '1';
+    document.getElementById('renew-form-per-page').value = btn.dataset.perPage || '10';
+    const m = document.getElementById('renew-key-modal');
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+  }
+
+  function closeRenewKeyModal() {
+    const m = document.getElementById('renew-key-modal');
+    m.classList.add('hidden');
+    m.classList.remove('flex');
+  }
+
+  function openRenameKeyFromBtn(btn) {
+    const subId = btn.dataset.subId;
+    const label = btn.dataset.label || '';
+    const form = document.getElementById('rename-key-form');
+    form.setAttribute('hx-post', `/keys/${subId}/rename`);
+    htmx.process(form);
+    document.getElementById('rename-key-input').value = label;
+    document.getElementById('rkey-form-status').value = btn.dataset.status || 'all';
+    document.getElementById('rkey-form-q').value = btn.dataset.q || '';
+    document.getElementById('rkey-form-uid').value = btn.dataset.uid || '';
+    document.getElementById('rkey-form-sort').value = btn.dataset.sort || 'expiry_asc';
+    document.getElementById('rkey-form-page').value = btn.dataset.page || '1';
+    document.getElementById('rkey-form-per-page').value = btn.dataset.perPage || '10';
+    const m = document.getElementById('rename-key-modal');
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+  }
+
+  function closeRenameKeyModal() {
+    const m = document.getElementById('rename-key-modal');
+    m.classList.add('hidden');
+    m.classList.remove('flex');
+  }
+
+  async function copyFromBtn(btn) {
+    const text = btn.dataset.copy || '';
+    if (!text) return;
+    let ok = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      } catch (_) {}
+    }
+    if (!ok) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try { ok = document.execCommand('copy'); } catch (_) {}
+      document.body.removeChild(ta);
+    }
+    if (ok) {
+      const old = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = old; }, 1400);
+    }
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeRenewKeyModal();
+      closeRenameKeyModal();
+    }
+  });
+</script>
+{% endblock %}

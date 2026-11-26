@@ -1,0 +1,248 @@
+{% if flash %}
+<div class="mb-5 rounded-2xl px-4 py-3 text-xs border flex flex-wrap items-center justify-between gap-3 {{ 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200' if flash.kind == 'success' else ('bg-amber-500/10 border-amber-500/30 text-amber-200' if flash.kind == 'warning' else 'bg-rose-500/10 border-rose-500/30 text-rose-200') }}">
+  <div class="flex flex-wrap items-center gap-2 min-w-0">
+    <span>{{ flash.text }}</span>
+    {% if flash.copy_link %}
+    <button type="button" data-copy="{{ flash.copy_link }}" onclick="copyFromBtn(this)" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium transition">
+      Copy Key Link
+    </button>
+    {% endif %}
+  </div>
+  <button onclick="this.parentElement.remove()" class="text-slate-400 hover:text-white shrink-0">&times;</button>
+</div>
+{% endif %}
+
+{% if focused_user %}
+<!-- User-Scoped Workspace Banner (when opened from Users -> Keys) -->
+<div class="mb-5 bg-slate-900 border border-indigo-500/30 rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+  <div class="flex flex-wrap items-center gap-3">
+    <div>
+      <div class="flex items-center gap-2">
+        <span class="text-xs font-mono text-slate-400">#{{ focused_user.id }}</span>
+        <h2 class="text-sm font-semibold text-white">{{ focused_user.display_name }}</h2>
+        <span class="px-2 py-0.5 rounded-full text-[11px] font-medium {{ 'bg-sky-500/15 text-sky-300' if focused_user.source == 'telegram' else 'bg-emerald-500/15 text-emerald-300' }}">
+          {{ focused_user.source }}
+        </span>
+      </div>
+      <div class="text-xs text-slate-400 mt-0.5">
+        {% if focused_user.username %}@{{ focused_user.username }} &middot; {% endif %}
+        {% if focused_user.telegram_id %}TG {{ focused_user.telegram_id }} &middot; {% endif %}
+        Wallet: <strong class="{{ 'text-emerald-400' if focused_user.balance > 0 else 'text-slate-200' }}">{{ "{:,}".format(focused_user.balance or 0) }} MMK</strong>
+      </div>
+    </div>
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    <button
+      type="button"
+      onclick="openCreateKeyForUser()"
+      class="text-xs px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition">
+      + Issue Key for {{ focused_user.display_name }}
+    </button>
+    <a href="/users" class="text-xs px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+      &larr; Users
+    </a>
+    <a href="/keys" class="text-xs px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-300 transition">
+      Show All Keys
+    </a>
+  </div>
+</div>
+{% endif %}
+
+<!-- Keys Status Summary, Filters & Sort -->
+<section class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1">
+        {% for st, label, cnt in [('all', 'All', counts.all), ('active', 'Active', counts.active), ('expiring', 'Expiring ≤7d', None), ('expired', 'Expired', counts.expired), ('suspended', 'Suspended', counts.suspended)] %}
+        <button
+          hx-get="/partials/keys?status_filter={{ st }}&q={{ q }}&sort_by={{ sort_by }}&page=1&per_page={{ per_page }}{% if user_id %}&user_id={{ user_id }}{% endif %}"
+          hx-target="#keys-root"
+          hx-swap="innerHTML"
+          class="text-xs px-2.5 py-1 rounded-lg transition {{ 'bg-sky-600 text-white font-medium' if status_filter == st else 'text-slate-300 hover:bg-slate-800' }}">
+          {{ label }}{% if cnt is not none %} ({{ cnt }}){% endif %}
+        </button>
+        {% endfor %}
+      </div>
+      {% if user_id %}
+      <a href="/keys" class="text-xs px-2.5 py-1 rounded-lg bg-indigo-500/20 text-indigo-300 hover:bg-indigo-500/30 transition">
+        User #{{ user_id }} &times;
+      </a>
+      {% endif %}
+      <span class="text-[11px] px-2 py-0.5 rounded-full {{ 'bg-emerald-500/15 text-emerald-300' if outline_online else 'bg-rose-500/20 text-rose-300' }}">
+        {{ 'Outline Live' if outline_online else 'Outline Offline' }}
+      </span>
+    </div>
+
+    <form hx-get="/partials/keys" hx-target="#keys-root" hx-swap="innerHTML" class="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="status_filter" value="{{ status_filter }}">
+      <input type="hidden" name="page" value="1">
+      <input type="hidden" name="per_page" value="{{ per_page }}">
+      {% if user_id %}<input type="hidden" name="user_id" value="{{ user_id }}">{% endif %}
+      <select
+        name="sort_by"
+        onchange="this.form.requestSubmit()"
+        class="text-xs px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-sky-500">
+        {% for val, label in [
+          ('expiry_asc', 'Sort: Expiry (Soonest)'),
+          ('expiry_desc', 'Sort: Expiry (Latest)'),
+          ('usage_desc', 'Sort: Usage (High → Low)'),
+          ('usage_asc', 'Sort: Usage (Low → High)'),
+          ('name_asc', 'Sort: Name (A → Z)'),
+          ('name_desc', 'Sort: Name (Z → A)')
+        ] %}
+        <option value="{{ val }}" {{ 'selected' if sort_by == val else '' }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <input
+        type="search"
+        name="q"
+        value="{{ q }}"
+        placeholder="Search key, owner, slug, Outline ID..."
+        class="text-xs px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500 w-52">
+      <button type="submit" class="text-xs px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition">Search</button>
+    </form>
+  </div>
+
+  {% if keys %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-xs text-left">
+      <thead class="text-slate-400 border-b border-slate-800">
+        <tr>
+          <th class="py-2.5 pr-3">Key / Owner</th>
+          <th class="py-2.5 pr-3">Actions</th>
+          <th class="py-2.5 pr-3">Usage (GB)</th>
+          <th class="py-2.5 pr-3">Expiry (MMT)</th>
+          <th class="py-2.5">Status</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-800/70">
+        {% for k in keys %}
+        <tr class="hover:bg-slate-950/40">
+          <td class="py-3 pr-3">
+            <div class="flex items-center gap-1.5">
+              <span class="font-medium text-white">{{ k.key_label }}</span>
+              <span class="text-[10px] font-mono text-slate-500">OL#{{ k.outline_key_id }}</span>
+            </div>
+            <div class="text-[11px] text-slate-500">
+              {{ k.display_name }} ({{ k.source }}) {% if k.plan_name %}&middot; {{ k.plan_name }}{% endif %}
+            </div>
+          </td>
+          <td class="py-3 pr-3">
+            <div class="inline-flex flex-wrap items-center justify-start gap-1.5">
+              {% if k.ssconf_link %}
+              <button
+                type="button"
+                data-copy="{{ k.ssconf_link }}"
+                onclick="copyFromBtn(this)"
+                title="Copy Dynamic Key (ssconf://)"
+                class="px-2 py-1 rounded-lg bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 transition font-mono text-[11px]">
+                ssconf://
+              </button>
+              {% endif %}
+              {% if k.raw_link %}
+              <button
+                type="button"
+                data-copy="{{ k.raw_link }}"
+                onclick="copyFromBtn(this)"
+                title="Copy Raw Outline Key (ss://)"
+                class="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition font-mono text-[11px]">
+                ss://
+              </button>
+              {% endif %}
+              <button
+                type="button"
+                data-sub-id="{{ k.id }}"
+                data-label="{{ k.key_label }}"
+                data-status="{{ status_filter }}"
+                data-q="{{ q }}"
+                data-uid="{{ user_id or '' }}"
+                data-sort="{{ sort_by }}"
+                data-page="{{ page }}"
+                data-per-page="{{ per_page }}"
+                onclick="openRenewKeyFromBtn(this)"
+                class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 transition">
+                Renew
+              </button>
+              {% if k.status == 'active' %}
+              <form hx-post="/keys/{{ k.id }}/suspend" hx-target="#keys-root" hx-swap="innerHTML" hx-confirm="Suspend key '{{ k.key_label }}' (sets 0-byte limit)?" class="inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="status_filter" value="{{ status_filter }}">
+                <input type="hidden" name="q" value="{{ q }}">
+                <input type="hidden" name="user_id" value="{{ user_id or '' }}">
+                <input type="hidden" name="sort_by" value="{{ sort_by }}">
+                <input type="hidden" name="page" value="{{ page }}">
+                <input type="hidden" name="per_page" value="{{ per_page }}">
+                <button type="submit" class="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 transition">Suspend</button>
+              </form>
+              {% elif k.status == 'suspended' %}
+              <form hx-post="/keys/{{ k.id }}/resume" hx-target="#keys-root" hx-swap="innerHTML" class="inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="status_filter" value="{{ status_filter }}">
+                <input type="hidden" name="q" value="{{ q }}">
+                <input type="hidden" name="user_id" value="{{ user_id or '' }}">
+                <input type="hidden" name="sort_by" value="{{ sort_by }}">
+                <input type="hidden" name="page" value="{{ page }}">
+                <input type="hidden" name="per_page" value="{{ per_page }}">
+                <button type="submit" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 transition">Resume</button>
+              </form>
+              {% endif %}
+              <button
+                type="button"
+                data-sub-id="{{ k.id }}"
+                data-label="{{ k.key_label }}"
+                data-status="{{ status_filter }}"
+                data-q="{{ q }}"
+                data-uid="{{ user_id or '' }}"
+                data-sort="{{ sort_by }}"
+                data-page="{{ page }}"
+                data-per-page="{{ per_page }}"
+                onclick="openRenameKeyFromBtn(this)"
+                class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition">
+                Rename
+              </button>
+              <form hx-post="/keys/{{ k.id }}/revoke" hx-target="#keys-root" hx-swap="innerHTML" hx-confirm="Permanently REVOKE and DELETE key '{{ k.key_label }}' from Outline & DB?" class="inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="status_filter" value="{{ status_filter }}">
+                <input type="hidden" name="q" value="{{ q }}">
+                <input type="hidden" name="user_id" value="{{ user_id or '' }}">
+                <input type="hidden" name="sort_by" value="{{ sort_by }}">
+                <input type="hidden" name="page" value="{{ page }}">
+                <input type="hidden" name="per_page" value="{{ per_page }}">
+                <button type="submit" class="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 transition">Revoke</button>
+              </form>
+            </div>
+          </td>
+          <td class="py-3 pr-3 min-w-[150px]">
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-200 font-medium">{{ k.used_gb }} / {{ k.limit_gb_display }} GB</span>
+              <span class="text-slate-400">{{ k.usage_pct }}%</span>
+            </div>
+            <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+              <div class="h-full {{ 'bg-rose-500' if k.usage_pct >= 85 else ('bg-amber-400' if k.usage_pct >= 60 else 'bg-sky-500') }} rounded-full" style="width: {{ k.usage_pct }}%"></div>
+            </div>
+          </td>
+          <td class="py-3 pr-3 whitespace-nowrap">
+            <div class="text-slate-200">{{ k.expires_at | mmt }}</div>
+            <div class="text-[11px] {{ 'text-rose-400' if k.days_left < 0 else ('text-amber-300' if k.days_left <= 3 else 'text-slate-500') }}">
+              {% if k.days_left < 0 %}{{ -k.days_left }}d overdue{% else %}{{ k.days_left }}d left{% endif %}
+            </div>
+          </td>
+          <td class="py-3">
+            {% if k.status == 'active' %}
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300">Active</span>
+            {% elif k.status == 'suspended' %}
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/20 text-amber-300">Suspended</span>
+            {% else %}
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-500/20 text-rose-300">Expired</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "partials/pagination.html" %}
+  {% else %}
+  <p class="text-xs text-slate-500 text-center py-8">No matching keys found.</p>
+  {% endif %}
+</section>

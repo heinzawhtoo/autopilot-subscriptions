@@ -1,0 +1,265 @@
+<!-- OOB update for left sidebar pending counter -->
+<span id="nav-pending-badge" hx-swap-oob="true" class="sidebar-badge rounded-full font-semibold {{ 'bg-rose-500 text-white' if pending_count > 0 else 'hidden' }}">
+  {{ pending_count }}
+</span>
+
+{% if flash %}
+<div class="mb-5 rounded-2xl px-4 py-3 text-xs border flex items-center justify-between gap-3 {{ 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200' if flash.kind == 'success' else ('bg-amber-500/10 border-amber-500/30 text-amber-200' if flash.kind == 'warning' else 'bg-rose-500/10 border-rose-500/30 text-rose-200') }}">
+  <span>{{ flash.text }}</span>
+  <button onclick="this.parentElement.remove()" class="text-slate-400 hover:text-white shrink-0">&times;</button>
+</div>
+{% endif %}
+
+<!-- Top-up Approval Queue Section -->
+<section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 mb-6">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <div>
+      <h2 class="text-sm font-semibold text-white">KPay / WavePay Top-up Requests</h2>
+      <p class="text-xs text-slate-400 mt-0.5">Approve, adjust amount, or reject receipts — Telegram users are notified automatically.</p>
+    </div>
+    <div class="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl p-1">
+      {% for st, label in [('pending', 'Pending'), ('approved', 'Approved'), ('rejected', 'Rejected'), ('all', 'All')] %}
+      <button
+        hx-get="/partials/payments?topup_status={{ st }}&tx_type={{ tx_type }}&q={{ q }}"
+        hx-target="#payments-root"
+        hx-swap="innerHTML"
+        class="text-xs px-2.5 py-1 rounded-lg transition {{ 'bg-sky-600 text-white font-medium' if topup_status == st else 'text-slate-300 hover:bg-slate-800' }}">
+        {{ label }}{% if st == 'pending' %} ({{ pending_count }}){% endif %}
+      </button>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if topups %}
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    {% for req in topups %}
+    <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs font-mono text-slate-400">#{{ req.id }}</span>
+            <span class="text-sm font-semibold text-white truncate">{{ req.display_name }}</span>
+            {% if req.username %}
+            <span class="text-xs text-slate-400">@{{ req.username }}</span>
+            {% endif %}
+          </div>
+          <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+            <span class="px-2 py-0.5 rounded bg-slate-800 text-sky-300 font-semibold uppercase text-[11px]">{{ req.payment_method }}</span>
+            <span>Requested: <strong class="text-white">{{ "{:,}".format(req.amount_mmk) }} MMK</strong></span>
+            <span>Wallet: <strong class="text-slate-200">{{ "{:,}".format(req.balance or 0) }}</strong></span>
+          </div>
+          <div class="mt-1 text-[11px] text-slate-500">
+            Submitted: {{ req.created_at | mmt }} MMT
+            {% if req.processed_at %} &middot; Processed: {{ req.processed_at | mmt }} MMT{% endif %}
+          </div>
+        </div>
+        <span class="shrink-0 text-[11px] font-semibold px-2.5 py-0.5 rounded-full {{ 'bg-amber-500/20 text-amber-300' if req.status == 'pending' else ('bg-emerald-500/15 text-emerald-300' if req.status == 'approved' else 'bg-rose-500/20 text-rose-300') }}">
+          {{ req.status | upper }}
+        </span>
+      </div>
+
+      <!-- Receipt Preview Row -->
+      <div class="flex items-center gap-3 bg-slate-900/70 border border-slate-800/80 rounded-xl p-2.5">
+        <button
+          type="button"
+          onclick="openReceiptModal('/api/receipts/{{ req.receipt_file_id }}', 'Top-up #{{ req.id }} — {{ req.display_name }} ({{ "{:,}".format(req.amount_mmk) }} MMK)')"
+          class="shrink-0 h-16 w-16 rounded-lg overflow-hidden bg-slate-950 border border-slate-700 hover:border-sky-500 transition flex items-center justify-center">
+          <img
+            src="/api/receipts/{{ req.receipt_file_id }}"
+            alt="Receipt #{{ req.id }}"
+            loading="lazy"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='block';"
+            class="h-full w-full object-cover">
+          <span style="display:none;" class="text-[10px] text-slate-500 px-1 text-center">No Preview</span>
+        </button>
+        <div class="text-xs text-slate-400 min-w-0 flex-1">
+          <div class="text-slate-300 font-medium">Payment Receipt</div>
+          <p class="text-[11px] text-slate-500 mt-0.5">Click thumbnail to inspect full-size receipt image.</p>
+          {% if req.admin_note %}
+          <p class="text-[11px] text-slate-300 mt-1 truncate">Note: {{ req.admin_note }}</p>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if req.status == 'pending' %}
+      <!-- Action Controls for Pending Top-ups -->
+      <div class="space-y-2 pt-1 border-t border-slate-800/80">
+        <div class="flex flex-wrap items-center gap-2">
+          <form
+            hx-post="/payments/topups/{{ req.id }}/approve"
+            hx-target="#payments-root"
+            hx-swap="innerHTML"
+            hx-confirm="Approve Top-up #{{ req.id }} for {{ '{:,}'.format(req.amount_mmk) }} MMK?"
+            class="inline-flex">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="topup_status" value="{{ topup_status }}">
+            <input type="hidden" name="tx_type" value="{{ tx_type }}">
+            <input type="hidden" name="q" value="{{ q }}">
+            <button type="submit" class="text-xs px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition">
+              Approve {{ "{:,}".format(req.amount_mmk) }} MMK
+            </button>
+          </form>
+
+          <form
+            hx-post="/payments/topups/{{ req.id }}/approve"
+            hx-target="#payments-root"
+            hx-swap="innerHTML"
+            class="inline-flex items-center gap-1.5 flex-1 min-w-[200px]">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="topup_status" value="{{ topup_status }}">
+            <input type="hidden" name="tx_type" value="{{ tx_type }}">
+            <input type="hidden" name="q" value="{{ q }}">
+            <input
+              type="number"
+              name="approved_amount"
+              min="1"
+              step="100"
+              placeholder="Edit MMK"
+              class="w-28 text-xs px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
+            <button type="submit" class="text-xs px-2.5 py-1.5 rounded-lg bg-sky-600/20 border border-sky-500/40 text-sky-300 hover:bg-sky-600/30 transition whitespace-nowrap">
+              Edit &amp; Approve
+            </button>
+          </form>
+        </div>
+
+        <form
+          hx-post="/payments/topups/{{ req.id }}/reject"
+          hx-target="#payments-root"
+          hx-swap="innerHTML"
+          hx-confirm="Reject Top-up #{{ req.id }}?"
+          class="flex items-center gap-1.5">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="topup_status" value="{{ topup_status }}">
+          <input type="hidden" name="tx_type" value="{{ tx_type }}">
+          <input type="hidden" name="q" value="{{ q }}">
+          <input
+            type="text"
+            name="admin_note"
+            placeholder="Optional rejection reason..."
+            class="flex-1 text-xs px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-rose-500">
+          <button type="submit" class="text-xs px-3 py-1.5 rounded-lg bg-rose-500/20 border border-rose-500/30 text-rose-300 hover:bg-rose-500/30 transition">
+            Reject
+          </button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="text-center py-8 bg-slate-950/50 border border-slate-800/70 rounded-xl">
+    <p class="text-xs text-slate-400">
+      {% if topup_status == 'pending' %}
+      All clear — no pending KPay/WavePay top-up requests right now.
+      {% else %}
+      No {{ topup_status }} top-up requests found.
+      {% endif %}
+    </p>
+  </div>
+  {% endif %}
+</section>
+
+<!-- Transactions Ledger & Admin Audit Log (2 Columns on XL) -->
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+  <!-- Transactions Ledger (2/3 width) -->
+  <section class="xl:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div>
+        <h2 class="text-sm font-semibold text-white">Transactions Ledger</h2>
+        <p class="text-xs text-slate-400 mt-0.5">Latest 60 entries &middot; Timestamps in MMT (UTC+6:30)</p>
+      </div>
+      <form
+        hx-get="/partials/payments"
+        hx-target="#payments-root"
+        hx-swap="innerHTML"
+        class="flex flex-wrap items-center gap-2">
+        <input type="hidden" name="topup_status" value="{{ topup_status }}">
+        <select
+          name="tx_type"
+          onchange="this.form.requestSubmit()"
+          class="text-xs px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-sky-500">
+          {% for val, label in [('all', 'All Types'), ('topup', 'topup'), ('offline_sale', 'offline_sale'), ('purchase', 'purchase'), ('renew', 'renew'), ('admin_adjust', 'admin_adjust')] %}
+          <option value="{{ val }}" {{ 'selected' if tx_type == val else '' }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <input
+          type="search"
+          name="q"
+          value="{{ q }}"
+          placeholder="Search user or note..."
+          class="text-xs px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500 w-44">
+        <button type="submit" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+          Filter
+        </button>
+      </form>
+    </div>
+
+    {% if transactions %}
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs text-left">
+        <thead class="text-slate-400 border-b border-slate-800">
+          <tr>
+            <th class="py-2 pr-2">User</th>
+            <th class="py-2 pr-2">Type</th>
+            <th class="py-2 pr-2 text-right">Amount</th>
+            <th class="py-2 pr-2 text-right">Balance</th>
+            <th class="py-2 text-right">Time (MMT)</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-800/70">
+          {% for tx in transactions %}
+          <tr>
+            <td class="py-2 pr-2 text-slate-200">
+              <span class="font-medium">{{ tx.display_name }}</span>
+              <span class="text-[10px] text-slate-500 ml-1">{{ tx.source }}</span>
+              <div class="text-[11px] text-slate-500 truncate max-w-[240px]">{{ tx.description or '-' }}</div>
+            </td>
+            <td class="py-2 pr-2">
+              <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[11px]">{{ tx.type }}</span>
+            </td>
+            <td class="py-2 pr-2 text-right font-medium {{ 'text-emerald-400' if tx.amount_mmk > 0 else 'text-rose-300' }}">
+              {{ "{:+,}".format(tx.amount_mmk) }}
+            </td>
+            <td class="py-2 pr-2 text-right text-slate-300">
+              {{ "{:,}".format(tx.balance_after) if tx.balance_after is not none else '-' }}
+            </td>
+            <td class="py-2 text-right text-slate-400 whitespace-nowrap">{{ tx.created_at | mmt }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="text-xs text-slate-500 py-6 text-center">No matching transactions found.</p>
+    {% endif %}
+  </section>
+
+  <!-- Recent Admin Audit Trail (1/3 width) -->
+  <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="text-sm font-semibold text-white">Admin Audit Trail</h2>
+      <span class="text-xs text-slate-400">Web + TG</span>
+    </div>
+    {% if audit_logs %}
+    <div class="space-y-2.5">
+      {% for log in audit_logs %}
+      <div class="bg-slate-950/60 border border-slate-800/80 rounded-xl p-2.5 text-xs">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <span class="font-mono text-[11px] text-sky-300">{{ log.action }}</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded {{ 'bg-indigo-500/20 text-indigo-300' if log.source == 'web' else 'bg-slate-800 text-slate-300' }}">
+            {{ log.source }}
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-300 leading-relaxed">{{ log.details }}</p>
+        <div class="mt-1 flex items-center justify-between text-[10px] text-slate-500">
+          <span>by {{ log.actor }}</span>
+          <span>{{ log.created_at | mmt }}</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-xs text-slate-500 py-6 text-center">No admin actions recorded yet.</p>
+    {% endif %}
+  </section>
+</div>

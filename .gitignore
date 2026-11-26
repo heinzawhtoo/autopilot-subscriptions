@@ -1,0 +1,36 @@
+# Secrets and environment variables
+.env
+.env.*
+!.env.example
+
+# Python virtual environment and bytecode
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Runtime SQLite database files (WAL/SHM included)
+database/*.db
+database/*.db-wal
+database/*.db-shm
+*.sqlite3
+
+# Generated backups, exports, and Cloudflare Pages deploy artifacts
+backups/
+cf_pages_dist/
+*.csv
+
+# OS and IDE files
+.DS_Store
+.vscode/
+.idea/
+*.log
+.tmp.driveupload/
+
+
+# Wrangler local cache
+.wrangler/
+
+# Container persistent data
+data/
